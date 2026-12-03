@@ -181,6 +181,28 @@ def validate_static() -> dict:
     require(portrait_url in sitemap_images,
             "About: sitemap must include the current visible portrait")
 
+    # All indexable pages must use the same founder identity and portrait object.
+    person_id = "https://lochlannstrategies.com/about.html#person"
+    portrait_id = "https://lochlannstrategies.com/about.html#portrait"
+    reference_image = None
+    for path in ("about.html", *(p for p in PAGES if p not in {"about.html", "404.html"})):
+        nodes = []
+        for raw in re.findall(r'<script type="application/ld\+json">([\s\S]*?)</script>', contents[path]):
+            data = json.loads(raw)
+            nodes.extend(data.get("@graph", [data]))
+        people = [node for node in nodes if node.get("@type") == "Person"]
+        require(len(people) == 1 and people[0].get("@id") == person_id,
+                f"{path}: inconsistent founder identity")
+        image = people[0].get("image")
+        require(isinstance(image, dict) and image.get("@type") == "ImageObject"
+                and image.get("@id") == portrait_id
+                and image.get("url") == portrait_url
+                and image.get("contentUrl") == portrait_url,
+                f"{path}: founder image must match the visible About portrait")
+        if reference_image is None:
+            reference_image = image
+        require(image == reference_image, f"{path}: inconsistent founder image metadata")
+
     styles = set()
     for html in contents.values():
         for href in re.findall(r'<link href="([^"]+\.css(?:\?[^"]*)?)" rel="stylesheet"', html):
